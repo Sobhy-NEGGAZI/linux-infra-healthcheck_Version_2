@@ -1,5 +1,14 @@
 # 🩺 linux-infra-healthcheck
 
+```bash
+# ==============================================
+#  Project : linux-infra-healthcheck  v2.0.0
+#  Author  : Sobhy NEGGAZI
+#  GitHub  : https://github.com/Sobhy-NEGGAZI
+#  License : MIT
+# ==============================================
+```
+
 **Français** · [English](README.md)
 
 **Une seule commande, en lecture seule, pour connaître la santé et l'exposition d'un serveur Linux.**
@@ -48,3 +57,16 @@ sont prévus dans la CI. Arch et openSUSE sont pris en charge dans le code mais 
 FreeBSD et macOS sont expérimentaux.
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md). Licence [MIT](LICENSE).
+
+## Author / Auteur
+
+```console
+$ whoami
+Sobhy NEGGAZI
+
+$ cat /etc/author.conf
+NAME="Sobhy NEGGAZI"
+PROJECT="linux-infra-healthcheck"
+GITHUB="https://github.com/Sobhy-NEGGAZI"
+LICENSE="MIT"
+```

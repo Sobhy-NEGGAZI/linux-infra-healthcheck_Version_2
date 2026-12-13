@@ -73,6 +73,7 @@ banner() {
     local inner=$(( WIDTH - 2 )) line
     printf '%s%s%s%s%s\n' "$C_ACC" "$G_TL" "$(repeat "$G_H" $inner)" "$G_TR" "$C_R"
     for line in "LINUX / UNIX INFRA HEALTH CHECK  v$VERSION" \
+                "Author: Sobhy NEGGAZI  |  github.com/Sobhy-NEGGAZI" \
                 "$(t Host Hôte): $HOST_NAME   |   $RUN_DATE" \
                 "$OS_NAME  |  $(uname -s) $(uname -r)"; do
         printf '%s%s%s %s%s%s %s%s%s\n' "$C_ACC" "$G_V" "$C_R" "$C_B" "$(pad "$line" $(( inner - 2 )))" "$C_R" "$C_ACC" "$G_V" "$C_R"

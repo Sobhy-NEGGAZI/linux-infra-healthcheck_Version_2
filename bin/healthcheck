@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Project : linux-infra-healthcheck
-# Author  : Sobhy
+# Author  : Sobhy NEGGAZI <https://github.com/Sobhy-NEGGAZI>
 # License : MIT
 # Purpose : Read-only health and security baseline for Linux and Unix servers.
 # Safety  : Never changes system configuration. Writes only the report files

@@ -1,5 +1,14 @@
 # 🩺 linux-infra-healthcheck
 
+```bash
+# ==============================================
+#  Project : linux-infra-healthcheck  v2.0.0
+#  Author  : Sobhy NEGGAZI
+#  GitHub  : https://github.com/Sobhy-NEGGAZI
+#  License : MIT
+# ==============================================
+```
+
 [Français](README.fr.md) · **English**
 
 **One read-only command that tells you how healthy and how exposed a Linux server is.**
@@ -93,4 +102,17 @@ systemd/          service + timer     tests/     test suite
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
-[MIT](LICENSE) © 2026 Sobhy
+[MIT](LICENSE) © 2026 Sobhy NEGGAZI
+
+## Author / Auteur
+
+```console
+$ whoami
+Sobhy NEGGAZI
+
+$ cat /etc/author.conf
+NAME="Sobhy NEGGAZI"
+PROJECT="linux-infra-healthcheck"
+GITHUB="https://github.com/Sobhy-NEGGAZI"
+LICENSE="MIT"
+```
