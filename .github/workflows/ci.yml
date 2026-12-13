@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make lint
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "debian:12", "rockylinux:9", "fedora:latest", "alpine:latest"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests in ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }} sh -c '
+            command -v apk >/dev/null && apk add --no-cache bash >/dev/null
+            cp -R /src /tmp/app && cd /tmp/app && bash tests/run.sh'

@@ -1,0 +1,17 @@
+[Unit]
+Description=Linux infrastructure health check (read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=@PREFIX@/bin/healthcheck --web --report-dir /var/lib/healthcheck --quiet --no-color
+# Exit codes 1 (warning) and 2 (critical) are results, not unit failures.
+SuccessExitStatus=1 2
+StateDirectory=healthcheck
+StateDirectoryMode=0700
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+Nice=10

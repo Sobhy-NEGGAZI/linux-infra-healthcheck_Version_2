@@ -10,8 +10,8 @@ Bash pur (≥ 4), sans agent ni dépendance à installer pour l'audit.
 
 ## Démarrage rapide
 ```bash
-git clone https://github.com/<votre-compte>/linux-infra-healthcheck.git
-cd linux-infra-healthcheck
+git clone https://github.com/Sobhy-NEGGAZI/linux-infra-healthcheck_Version_2.git
+cd linux-infra-healthcheck_Version_2
 sudo ./bin/healthcheck --lang fr          # audit dans le terminal
 sudo ./bin/healthcheck --lang fr --web    # + tableau de bord ./reports/index.html
 sudo ./install.sh --timer                 # installation + exécution chaque heure

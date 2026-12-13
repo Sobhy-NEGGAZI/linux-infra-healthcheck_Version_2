@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Infra Health Dashboard</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#191919;--ink2:#5f6368;--line:#e3e5e8;--s1:#257de0;--s2:#f47230;--s3:#00b894;
+--OK:#0ca30c;--WARN:#fab219;--CRIT:#d03b3b;--INFO:#257de0;--SKIP:#9aa0a6}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101113;--card:#191919;--ink:#efefef;--ink2:#a2a5aa;--line:#2e3034;--s1:#338ced;--s2:#e76624;--s3:#00a888}}
+:root[data-theme=dark]{--bg:#101113;--card:#191919;--ink:#efefef;--ink2:#a2a5aa;--line:#2e3034;--s1:#338ced;--s2:#e76624;--s3:#00a888}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1180px;margin:auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 12px}.sub{color:var(--ink2)}
+select,input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;max-width:100%}
+button{cursor:pointer}.bar{display:flex;flex-wrap:wrap;gap:8px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;min-width:0}
+.grid .card{margin:0}.big{font-size:32px;font-weight:700}
+.meter{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;border-radius:4px}
+.badge{display:inline-flex;gap:6px;align-items:center;font-weight:600;white-space:nowrap}
+.dot{width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;color:#111;flex:none}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink2);font-weight:600}td.v{overflow-wrap:anywhere}
+code{font-size:12px;color:var(--ink2);overflow-wrap:anywhere}
+.fs{display:grid;grid-template-columns:minmax(80px,220px) 1fr 52px;gap:10px;align-items:center;margin:6px 0}.fs span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--ink2);margin-bottom:6px}.legend b{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink2);font-size:11px}
+.heat{border-collapse:separate;border-spacing:2px;width:auto}.heat td,.heat th{border:0;padding:0 2px;white-space:nowrap}
+.heat button{width:22px;height:22px;padding:0;border:0;border-radius:4px;color:#111;font-size:11px}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:0 4px 16px #0003;display:none;white-space:pre;z-index:9}
+@media (max-width:640px){#tbl tr:first-child{display:none}#tbl tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}#tbl td{display:inline-block;border:0;padding:2px 6px}#tbl td.v,#tbl td:last-child{display:block}#tbl td:empty{display:none}.fs{grid-template-columns:minmax(70px,40%) 1fr 52px}}
+@media print{.bar,#tip{display:none}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1 id="title"></h1><div class="sub" id="meta"></div></div>
+  <div class="bar">
+    <select id="day"></select><select id="run"></select>
+    <button id="theme"></button><button id="export">JSON</button><button onclick="print()">PDF</button>
+  </div>
+</header>
+<div class="grid" id="kpis"></div>
+<section class="card"><h2 data-t="trend"></h2><div class="legend" id="legend"></div><div id="chart"></div></section>
+<section class="card"><h2 data-t="storage"></h2><div id="fs"></div></section>
+<section class="card"><h2 data-t="timeline"></h2><div class="scroll"><table class="heat" id="heat"></table></div></section>
+<section class="card"><h2 data-t="changes"></h2><div id="changes"></div></section>
+<section class="card"><h2 data-t="checks"></h2>
+  <div class="bar"><select id="fmod"></select><select id="fst"></select><input id="q" type="search"></div>
+  <div class="scroll"><table id="tbl"></table></div></section>
+</main>
+<div id="tip"></div>
+<script type="application/json" id="data">
+__DATA__
+</script>
+<script>
+"use strict";
+const L={en:{trend:"Score and resources over time",storage:"Filesystems",timeline:"Timeline by module",changes:"Changes since the previous run",checks:"All checks",score:"Health score",overall:"Overall:",mem:"Memory",disk:"Fullest disk",allm:"All modules",alls:"All statuses",alld:"All dates",search:"Search…",module:"Module",status:"Status",check:"Check",value:"Value",action:"Suggested action",none:"No status change.",first:"First recorded run: nothing to compare yet.",theme:"Theme",nohist:"Run with --web several times to build a trend.",empty:"No check matches these filters.",problems:"Problems"},
+fr:{trend:"Score et ressources dans le temps",storage:"Systèmes de fichiers",timeline:"Chronologie par module",changes:"Changements depuis l'exécution précédente",checks:"Tous les contrôles",score:"Score de santé",overall:"État global :",mem:"Mémoire",disk:"Disque le plus plein",allm:"Tous les modules",alls:"Tous les états",alld:"Toutes les dates",search:"Rechercher…",module:"Module",status:"État",check:"Contrôle",value:"Valeur",action:"Action conseillée",none:"Aucun changement d'état.",first:"Première exécution enregistrée : rien à comparer.",theme:"Thème",nohist:"Lancez --web plusieurs fois pour construire la tendance.",empty:"Aucun contrôle ne correspond à ces filtres.",problems:"Anomalies"}};
+const T=L[document.documentElement.lang]||L.en;
+const RUNS=JSON.parse(document.getElementById("data").textContent).sort((a,b)=>a.epoch-b.epoch);
+const ICON={OK:"✓",WARN:"!",CRIT:"✕",INFO:"i",SKIP:"–"},RANK={SKIP:0,INFO:1,OK:2,WARN:3,CRIT:4};
+const $=id=>document.getElementById(id);
+function el(tag,attrs,...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==="style")n.style.cssText=v;else if(k.startsWith("on"))n[k]=v;else n.setAttribute(k,v)}n.append(...kids.filter(k=>k!=null));return n}
+function svg(tag,attrs,text){const n=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(text!=null)n.textContent=text;return n}
+const dot=s=>el("span",{class:"dot",style:`background:var(--${s})`},ICON[s]);
+const badge=s=>el("span",{class:"badge"},dot(s),s);
+const tip=$("tip");
+function showTip(e,text){tip.textContent=text;tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=(e.clientY+14)+"px"}
+const hideTip=()=>tip.style.display="none";
+let cur=RUNS.length-1;
+const dayOf=r=>r.date.slice(0,10);
+// Trends and comparisons only use runs of the same host and the same module set.
+const same=r=>r.host===RUNS[cur].host&&r.scope===RUNS[cur].scope;
+const visible=()=>{const d=$("day").value;return RUNS.map((r,i)=>i).filter(i=>!d||dayOf(RUNS[i])===d)};
+
+function fillRuns(){$("run").replaceChildren(...visible().reverse().map(i=>el("option",{value:i},RUNS[i].date+" · "+RUNS[i].score)));$("run").value=cur}
+function select(i){cur=i;$("run").value=i;render()}
+
+function kpis(r){
+  const worst={OK:"OK",WARN:"WARN",CRIT:"CRIT"}[r.status];
+  const tiles=[[T.score,r.score,"/100",r.score,worst]];
+  const level=id=>(r.checks.find(c=>c.id===id)||{}).status||"INFO";
+  const m=r.metrics;
+  if(m.cpu_pct!=null)tiles.push(["CPU",m.cpu_pct,"%",m.cpu_pct,level("cpu.usage")]);
+  if(m.mem_pct!=null)tiles.push([T.mem,m.mem_pct,"%",m.mem_pct,level("memory.ram")]);
+  if(m.disk_max_pct!=null){const f=r.filesystems.reduce((a,b)=>b.pct>a.pct?b:a,{pct:-1,mount:""});tiles.push([T.disk,m.disk_max_pct,"%",m.disk_max_pct,level("disk.space."+f.mount)])}
+  const nodes=tiles.map(([n,v,u,p,s])=>el("div",{class:"card"},el("div",{class:"sub"},n),el("div",{class:"big"},v+u),el("div",{class:"meter"},el("i",{style:`width:${p}%;background:var(--${s})`})),el("div",{},n===T.score?T.overall+" ":"",badge(s))));
+  nodes.push(el("div",{class:"card"},el("div",{class:"sub"},T.problems),el("div",{class:"big"},String(r.counts.WARN+r.counts.CRIT)),el("div",{},badge("CRIT")," "+r.counts.CRIT),el("div",{},badge("WARN")," "+r.counts.WARN)));
+  $("kpis").replaceChildren(...nodes);
+}
+
+function chart(){
+  const idx=visible().filter(i=>same(RUNS[i])),box=$("chart");
+  const series=[[T.score,"--s1",r=>r.score],["CPU %","--s2",r=>r.metrics.cpu_pct],[T.mem+" %","--s3",r=>r.metrics.mem_pct]];
+  $("legend").replaceChildren(...series.map(([n,c])=>el("span",{},el("b",{style:`background:var(${c})`}),n)));
+  if(idx.length<2){box.replaceChildren(el("p",{class:"sub"},T.nohist));return}
+  const W=Math.max(box.clientWidth,300),H=220,pl=30,pr=10,pt=8,pb=22;
+  const x=k=>pl+k*(W-pl-pr)/(idx.length-1),y=v=>pt+(100-v)*(H-pt-pb)/100;
+  const s=svg("svg",{viewBox:`0 0 ${W} ${H}`,height:H,role:"img","aria-label":T.trend});
+  for(const v of[0,25,50,75,100]){s.append(svg("line",{x1:pl,x2:W-pr,y1:y(v),y2:y(v),stroke:"var(--line)"}),svg("text",{x:pl-6,y:y(v)+4,"text-anchor":"end"},v))}
+  s.append(svg("text",{x:pl,y:H-4},RUNS[idx[0]].date.slice(5,16)),svg("text",{x:W-pr,y:H-4,"text-anchor":"end"},RUNS[idx[idx.length-1]].date.slice(5,16)));
+  for(const[,c,f]of series){const pts=idx.map((i,k)=>[k,f(RUNS[i])]).filter(p=>p[1]!=null);
+    s.append(svg("polyline",{points:pts.map(([k,v])=>x(k)+","+y(v)).join(" "),fill:"none",stroke:`var(${c})`,"stroke-width":2,"stroke-linejoin":"round"}))}
+  const cross=svg("line",{y1:pt,y2:H-pb,stroke:"var(--ink2)","stroke-dasharray":"3 3",visibility:"hidden"});s.append(cross);
+  const hit=svg("rect",{x:pl,y:pt,width:W-pl-pr,height:H-pt-pb,fill:"transparent",style:"cursor:pointer"});
+  const near=e=>{const b=s.getBoundingClientRect();return Math.max(0,Math.min(idx.length-1,Math.round(((e.clientX-b.left)*W/b.width-pl)/(W-pl-pr)*(idx.length-1))))};
+  hit.onpointermove=e=>{const k=near(e),r=RUNS[idx[k]];cross.setAttribute("x1",x(k));cross.setAttribute("x2",x(k));cross.setAttribute("visibility","visible");showTip(e,r.date+"\n"+series.map(([n,,f])=>n+": "+(f(r)??"–")).join("\n"))};
+  hit.onpointerleave=()=>{cross.setAttribute("visibility","hidden");hideTip()};
+  hit.onclick=e=>select(idx[near(e)]);
+  s.append(hit);box.replaceChildren(s);
+}
+
+function storage(r){
+  const th=s=>(r.checks.find(c=>c.id==="disk.space."+s)||{}).status||"OK";
+  $("fs").replaceChildren(...r.filesystems.map(f=>el("div",{class:"fs",title:`${f.mount}: ${(f.used_kb/1048576).toFixed(1)} / ${(f.size_kb/1048576).toFixed(1)} GiB`},el("span",{},f.mount),el("div",{class:"meter"},el("i",{style:`width:${f.pct}%;background:var(--${th(f.mount)})`})),el("span",{},f.pct+"% "+ICON[th(f.mount)]))));
+}
+
+function heat(){
+  const idx=visible().filter(i=>same(RUNS[i])).slice(-40),mods=new Map();
+  idx.forEach(i=>RUNS[i].checks.forEach(c=>mods.set(c.module,c.module_title)));
+  const rows=[...mods].map(([m,name])=>el("tr",{},el("th",{},name),...idx.map(i=>{
+    const cs=RUNS[i].checks.filter(c=>c.module===m),s=cs.reduce((a,c)=>RANK[c.status]>RANK[a]?c.status:a,"SKIP");
+    const label=`${name} · ${s}\n${RUNS[i].date}`+cs.filter(c=>RANK[c.status]>2).map(c=>`\n${c.status}: ${c.title}`).join("");
+    return el("td",{},el("button",{style:`background:var(--${s})`+(i===cur?";outline:2px solid var(--ink)":""),"aria-label":label,onpointermove:e=>showTip(e,label),onpointerleave:hideTip,onclick:()=>{hideTip();$("fmod").value=m;select(i)}},ICON[s]))})));
+  $("heat").replaceChildren(...rows);
+}
+
+function changes(r){
+  const prev=RUNS.slice(0,cur).reverse().find(same),box=$("changes");
+  if(!prev){box.replaceChildren(el("p",{class:"sub"},T.first));return}
+  const old=new Map(prev.checks.map(c=>[c.id,c.status]));
+  const diff=r.checks.filter(c=>old.has(c.id)&&old.get(c.id)!==c.status);
+  box.replaceChildren(el("p",{class:"sub"},prev.date+" → "+r.date),...(diff.length?diff.map(c=>el("div",{},badge(old.get(c.id))," → ",badge(c.status),"  "+c.title+" : "+c.value)):[el("p",{},T.none)]));
+}
+
+function table(r){
+  const m=$("fmod").value,s=$("fst").value,q=$("q").value.toLowerCase();
+  const rows=r.checks.filter(c=>(!m||c.module===m)&&(!s||c.status===s)&&(!q||(c.title+" "+c.value+" "+c.detail).toLowerCase().includes(q))).sort((a,b)=>RANK[b.status]-RANK[a.status]);
+  $("tbl").replaceChildren(el("tr",{},...[T.status,T.module,T.check,T.value,T.action].map(h=>el("th",{},h))),
+    ...rows.map(c=>el("tr",{},el("td",{},badge(c.status)),el("td",{},c.module_title),el("td",{},c.title),el("td",{class:"v"},c.value),el("td",{},RANK[c.status]>2&&c.hint?el("code",{},c.hint):""))),
+    ...(rows.length?[]:[el("tr",{},el("td",{colspan:5,class:"sub"},T.empty))]));
+}
+
+function render(){
+  const r=RUNS[cur];
+  $("title").textContent="Infra Health · "+r.host;
+  $("meta").textContent=`${r.os} · ${r.kernel} · ${r.date}`;
+  kpis(r);chart();storage(r);heat();changes(r);table(r);
+}
+
+document.querySelectorAll("[data-t]").forEach(n=>n.textContent=T[n.dataset.t]);
+$("theme").textContent=T.theme;$("q").placeholder=T.search;
+$("day").replaceChildren(el("option",{value:""},T.alld),...[...new Set(RUNS.map(dayOf))].reverse().map(d=>el("option",{value:d},d)));
+const mods=new Map(RUNS.flatMap(r=>r.checks.map(c=>[c.module,c.module_title])));
+$("fmod").replaceChildren(el("option",{value:""},T.allm),...[...mods].map(([v,n])=>el("option",{value:v},n)));
+$("fst").replaceChildren(el("option",{value:""},T.alls),...["CRIT","WARN","OK","INFO","SKIP"].map(s=>el("option",{value:s},s)));
+$("day").onchange=()=>{const v=visible();cur=v[v.length-1];fillRuns();render()};
+$("run").onchange=e=>select(+e.target.value);
+for(const id of["fmod","fst"])$(id).onchange=()=>table(RUNS[cur]);
+$("q").oninput=()=>table(RUNS[cur]);
+$("theme").onclick=()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;d.dataset.theme=dark?"light":"dark"};
+$("export").onclick=()=>{const a=el("a",{href:"data:application/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(RUNS[cur],null,2)),download:`health-${RUNS[cur].host}-${RUNS[cur].epoch}.json`});a.click()};
+let timer;addEventListener("resize",()=>{clearTimeout(timer);timer=setTimeout(chart,150)});
+fillRuns();render();
+</script>
+</body>
+</html>

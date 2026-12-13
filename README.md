@@ -11,8 +11,8 @@ Pure Bash (≥ 4), no agent, no dependency to install for the audit.
 ## Quick start
 
 ```bash
-git clone https://github.com/<your-account>/linux-infra-healthcheck.git
-cd linux-infra-healthcheck
+git clone https://github.com/Sobhy-NEGGAZI/linux-infra-healthcheck_Version_2.git
+cd linux-infra-healthcheck_Version_2
 sudo ./bin/healthcheck            # terminal audit
 sudo ./bin/healthcheck --web      # + HTML dashboard in ./reports/index.html
 ```

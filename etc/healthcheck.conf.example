@@ -1,0 +1,39 @@
+# linux-infra-healthcheck — KEY=VALUE, parsed (never executed).
+
+# Thresholds (percent)
+CPU_WARN=80
+CPU_CRIT=95
+MEM_WARN=80
+MEM_CRIT=92
+SWAP_WARN=40
+SWAP_CRIT=80
+DISK_WARN=80
+DISK_CRIT=90
+# 1-minute load, as a percentage of one core per core
+LOAD_WARN=100
+LOAD_CRIT=200
+
+# Services that must be running (space separated)
+SERVICES=""
+# Example: SERVICES="ssh cron nginx"
+
+# Backup freshness, directory:max_age_in_hours
+BACKUP_PATHS=""
+# Example: BACKUP_PATHS="/srv/backup:26 /var/backups/db:170"
+
+# TLS certificates to watch (glob patterns)
+CERT_PATHS="/etc/letsencrypt/live/*/fullchain.pem /etc/pki/tls/certs/localhost.crt"
+CERT_WARN_DAYS=30
+CERT_CRIT_DAYS=7
+
+# Name used to test DNS resolution (empty = disabled)
+DNS_TEST="github.com"
+
+# Journal errors over 24 hours
+LOG_WARN=20
+LOG_CRIT=200
+
+# Mount points to ignore
+EXCLUDE_MOUNTS=""
+
+CMD_TIMEOUT=15

@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# Project : linux-infra-healthcheck
+# Author  : Sobhy
+# License : MIT
+# Purpose : Read-only health and security baseline for Linux and Unix servers.
+# Safety  : Never changes system configuration. Writes only the report files
+#           you ask for.
+
+if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+    echo "healthcheck: Bash >= 4 is required (macOS/BSD: install a recent bash)." >&2
+    exit 3
+fi
+
+set -uo pipefail
+# No `set -e`: a failing probe must be reported, not abort the whole audit.
+
+# Locale: keep UTF-8 for display, force stable numbers and messages for parsing.
+ORIG_CTYPE=${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}
+ORIG_LANG=${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}
+unset LC_ALL
+export LC_CTYPE=$ORIG_CTYPE LC_NUMERIC=C LC_MESSAGES=C LC_TIME=C LC_COLLATE=C LANGUAGE=C
+export PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+
+# Resolve symlinks so that /usr/local/bin/healthcheck finds its libraries.
+SELF=${BASH_SOURCE[0]}
+while [[ -L $SELF ]]; do
+    link=$(readlink "$SELF")
+    [[ $link == /* ]] && SELF=$link || SELF=$(dirname "$SELF")/$link
+done
+APP_DIR=$(cd "$(dirname "$SELF")/.." && pwd)
+
+# shellcheck source=lib/core.sh
+source "$APP_DIR/lib/core.sh"
+# shellcheck source=lib/ui.sh
+source "$APP_DIR/lib/ui.sh"
+# shellcheck source=lib/report.sh
+source "$APP_DIR/lib/report.sh"
+
+ALL_MODULES=()
+for f in "$APP_DIR"/modules/*.sh; do
+    # shellcheck source=/dev/null
+    source "$f"
+    name=${f##*/}; name=${name%.sh}; ALL_MODULES+=("${name#*_}")
+done
+
+usage() {
+    cat <<USAGE
+linux-infra-healthcheck $VERSION — read-only server health & security audit
+
+Usage: healthcheck [options]
+
+Selection
+  -m, --module LIST     only these modules (comma separated)
+  -s, --skip LIST       skip these modules
+  -l, --list            list modules
+
+Output
+  -f, --format FMT      terminal (default) | json | csv | md | prom
+  -o, --output FILE     write that format to FILE (atomically)
+  -q, --quiet           terminal: show only WARN and CRIT
+      --lang en|fr      language (default: from \$LANG)
+      --no-color        disable colors      --color   force colors
+      --ascii           plain ASCII (serial consoles, old terminals)
+
+Web and history
+  -w, --web             record this run and build the HTML dashboard
+      --save            record this run in the history only
+      --html FILE       single-run HTML report
+  -d, --report-dir DIR  default: ./reports
+      --keep N          runs kept in the dashboard history (default 200)
+      --serve [PORT]    serve the dashboard on 127.0.0.1 (needs python3)
+
+Operations
+  -c, --config FILE     default: /etc/healthcheck.conf if present
+      --watch SEC       refresh the terminal view every SEC seconds
+      --webhook URL     post an alert when status is WARN or CRIT
+  -h, --help            this help
+  -V, --version
+
+Exit status: 0 OK, 1 warning, 2 critical, 3 usage or runtime error.
+USAGE
+}
+
+die() { echo "healthcheck: $*" >&2; exit 3; }
+
+FORMAT=terminal OUTPUT="" QUIET=0 COLOR=auto ASCII=0 WEB=0 SAVE=0 HTML="" CONFIG=""
+REPORT_DIR="./reports" KEEP=200 SERVE="" WATCH=0 WEBHOOK="" ONLY="" SKIPM=""
+UI_LANG=en; [[ $ORIG_LANG == fr* ]] && UI_LANG=fr
+
+need() { [[ $# -ge 2 && -n $2 ]] || die "option $1 needs a value"; }
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -m|--module) need "$@"; ONLY=${2//,/ }; shift ;;
+        -s|--skip) need "$@"; SKIPM=${2//,/ }; shift ;;
+        -l|--list) printf '%s\n' "${ALL_MODULES[@]}"; exit 0 ;;
+        -f|--format) need "$@"; FORMAT=$2; shift ;;
+        -o|--output) need "$@"; OUTPUT=$2; shift ;;
+        -q|--quiet) QUIET=1 ;;
+        --lang) need "$@"; UI_LANG=$2; shift ;;
+        --no-color) COLOR=never ;;
+        --color) COLOR=always ;;
+        --ascii) ASCII=1 ;;
+        -w|--web) WEB=1 ;;
+        --save) SAVE=1 ;;
+        --html) need "$@"; HTML=$2; shift ;;
+        -d|--report-dir) need "$@"; REPORT_DIR=$2; shift ;;
+        --keep) need "$@"; KEEP=$2; shift ;;
+        --serve) SERVE=8080; if [[ ${2:-} =~ ^[0-9]+$ ]]; then SERVE=$2; shift; fi ;;
+        -c|--config) need "$@"; CONFIG=$2; shift ;;
+        --watch) need "$@"; WATCH=$2; shift ;;
+        --webhook) need "$@"; WEBHOOK=$2; shift ;;
+        -h|--help) usage; exit 0 ;;
+        -V|--version) echo "$VERSION"; exit 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+    shift
+done
+
+[[ $FORMAT =~ ^(terminal|json|csv|md|prom)$ ]] || die "unknown format: $FORMAT"
+[[ $UI_LANG =~ ^(en|fr)$ ]] || die "--lang must be en or fr"
+[[ $KEEP =~ ^[1-9][0-9]*$ ]] || die "--keep must be a positive integer"
+[[ $WATCH =~ ^[0-9]+$ ]] || die "--watch must be a number of seconds"
+for m in $ONLY $SKIPM; do
+    [[ " ${ALL_MODULES[*]} " == *" $m "* ]] || die "unknown module: $m (see --list)"
+done
+
+[[ -n $SERVE && $WATCH -gt 0 ]] && die "--serve and --watch cannot be combined"
+[[ -n $SERVE && $WEB -eq 0 ]] && die "--serve must be used with --web"
+
+set_defaults
+if [[ -n $CONFIG ]]; then load_config "$CONFIG" || exit 3
+elif [[ -r /etc/healthcheck.conf ]]; then load_config /etc/healthcheck.conf; fi
+
+OS_FAMILY=$(uname -s)
+# Parsed rather than sourced: reading a name must not execute a file.
+OS_NAME=$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | head -n1 | tr -d "\"'")
+[[ -n $OS_NAME ]] || OS_NAME="$OS_FAMILY $(uname -r)"
+HOST_NAME=$(hostname 2>/dev/null || uname -n)
+
+run_audit() {
+    RESULTS=() FS_ROWS=() METRICS=() SCORE_TREND=()
+    COUNT=([OK]=0 [INFO]=0 [WARN]=0 [CRIT]=0 [SKIP]=0)
+    RUN_DATE=$(date '+%Y-%m-%d %H:%M:%S %Z')
+    RUN_EPOCH=$(date +%s)
+    SCOPE=""
+    local m
+    for m in "${ALL_MODULES[@]}"; do
+        [[ -n $ONLY && " $ONLY " != *" $m "* ]] && continue
+        [[ " $SKIPM " == *" $m "* ]] && continue
+        CURRENT_MODULE=$m
+        SCOPE+="${SCOPE:+,}$m"
+        [[ -t 2 ]] && printf '\r\033[K%s %s...' "$(t Checking Analyse)" "$m" >&2
+        "mod_$m"
+    done
+    [[ -t 2 ]] && printf '\r\033[K' >&2
+}
+
+emit() {
+    case $FORMAT in
+        terminal) render_terminal "$QUIET" ;;
+        json) to_json ;;
+        csv) to_csv ;;
+        md) to_markdown ;;
+        prom) to_prometheus ;;
+    esac
+}
+
+once() {
+    run_audit
+    if (( WEB || SAVE || ${#HTML} )); then
+        # Reports describe the server's weaknesses: owner-only permissions.
+        local old json; old=$(umask); umask 077
+        json=$(to_json)
+        if (( WEB || SAVE )); then save_history "$REPORT_DIR" "$json" || die "cannot write $REPORT_DIR"; fi
+        if (( WEB )); then write_html "$REPORT_DIR/index.html" "$json" "$REPORT_DIR" || die "cannot write dashboard"; fi
+        if [[ -n $HTML ]]; then write_html "$HTML" "$json" || die "cannot write $HTML"; fi
+        umask "$old"
+    fi
+    load_trend "$REPORT_DIR"
+    if [[ -n $OUTPUT ]]; then
+        local tmp; tmp=$(mktemp "$OUTPUT.XXXXXX") || die "cannot write $OUTPUT"
+        { emit > "$tmp" && chmod "$([[ $FORMAT == prom ]] && echo 644 || echo 600)" "$tmp" && mv "$tmp" "$OUTPUT"; } || die "cannot write $OUTPUT"
+    else
+        emit
+    fi
+    (( WEB )) && echo "$(t Dashboard "Tableau de bord"): $REPORT_DIR/index.html" >&2
+    if [[ -n $WEBHOOK && $(overall_status) != OK ]]; then
+        send_webhook "$WEBHOOK" || echo "healthcheck: webhook delivery failed" >&2
+    fi
+}
+
+ui_init "$([[ -n $OUTPUT ]] && echo never || echo "$COLOR")" "$ASCII"
+
+if (( WATCH > 0 )); then
+    trap 'exit 0' INT TERM
+    while true; do printf '\033[2J\033[H'; once; sleep "$WATCH"; done
+fi
+
+once
+rc=$(exit_code)
+
+if [[ -n $SERVE ]]; then
+    have python3 || die "--serve needs python3"
+    echo "http://127.0.0.1:$SERVE/  (Ctrl+C)  |  ssh -L $SERVE:127.0.0.1:$SERVE user@$HOST_NAME" >&2
+    # Serve only the dashboard, on loopback only.
+    pub=$(mktemp -d) || die "mktemp failed"
+    trap 'rm -rf "$pub"' EXIT
+    cp "$REPORT_DIR/index.html" "$pub/"
+    python3 -I -m http.server "$SERVE" --bind 127.0.0.1 --directory "$pub"
+fi
+exit "$rc"
