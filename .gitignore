@@ -1,0 +1,5 @@
+reports/
+*.log
+*.tar.gz
+*.zip
+healthcheck.conf

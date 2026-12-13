@@ -1,0 +1,3 @@
+# Globals are shared between bin/, lib/ and modules/ through `source`.
+disable=SC2034,SC2154
+external-sources=true
